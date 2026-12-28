@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; font-family: Georgia, 'Times New Roman', serif; overflow: hidden; }
+  #wrap {
+    display: none;
+    position: fixed; left: 50%; top: 68%;
+    transform: translateX(-50%);
+    width: 420px; padding: 14px 18px 16px;
+    background: rgba(40, 28, 16, 0.92);
+    border: 2px solid #c9a46a; border-radius: 6px;
+    color: #f3e3c3; text-align: center;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.5);
+  }
+  #title { font-size: 16px; letter-spacing: 1px; margin-bottom: 6px; text-transform: uppercase; }
+  #hint { font-size: 12px; opacity: 0.8; margin-bottom: 10px; }
+  #bar {
+    position: relative; height: 26px; background: #2a1d10;
+    border: 1px solid #7a5c35; border-radius: 4px; overflow: hidden;
+  }
+  #zone {
+    position: absolute; top: 0; bottom: 0; background: rgba(120, 200, 90, 0.75);
+  }
+  #marker {
+    position: absolute; top: -4px; bottom: -4px; width: 4px; margin-left: -2px;
+    background: #ffe9b0; box-shadow: 0 0 6px #fff;
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="title">Strike the vein</div>
+  <div id="hint">Press SPACE or E when the marker is in the green zone. <span id="progress"></span></div>
+  <div id="bar">
+    <div id="zone"></div>
+    <div id="marker"></div>
+  </div>
+</div>
+
+<script>
+  const wrap = document.getElementById('wrap');
+  const zoneEl = document.getElementById('zone');
+  const markerEl = document.getElementById('marker');
+  const progressEl = document.getElementById('progress');
+
+  let total = 0, stage = 0, speed = 90, zone = 20;
+  let pos = 0, dir = 1, last = 0, raf = null, running = false, zoneStart = 0;
+
+  function resName() {
+    return typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'DB-Mining';
+  }
+
+  function post(success) {
+    fetch(`https://${resName()}/result`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ success: success })
+    }).catch(() => {});
+  }
+
+  function hide() {
+    running = false;
+    cancelAnimationFrame(raf);
+    wrap.style.display = 'none';
+  }
+
+  function nextStage() {
+    progressEl.textContent = `(${stage + 1}/${total})`;
+    zoneStart = 5 + Math.random() * (95 - zone - 5);
+    zoneEl.style.left = zoneStart + '%';
+    zoneEl.style.width = zone + '%';
+    pos = 0; dir = 1;
+    running = true;
+    last = performance.now();
+    raf = requestAnimationFrame(loop);
+  }
+
+  function loop(t) {
+    if (!running) return;
+    const dt = (t - last) / 1000;
+    last = t;
+    pos += dir * speed * dt;
+    if (pos >= 100) { pos = 100; dir = -1; }
+    if (pos <= 0) { pos = 0; dir = 1; }
+    markerEl.style.left = pos + '%';
+    raf = requestAnimationFrame(loop);
+  }
+
+  function press() {
+    if (!running) return;
+    running = false;
+    cancelAnimationFrame(raf);
+    const hit = pos >= zoneStart && pos <= zoneStart + zone;
+    if (!hit) {
+      hide();
+      post(false);
+      return;
+    }
+    stage++;
+    if (stage >= total) {
+      hide();
+      post(true);
+    } else {
+      setTimeout(nextStage, 350);
+    }
+  }
+
+  window.addEventListener('message', (e) => {
+    const d = e.data;
+    if (d.action === 'start') {
+      total = d.stages; speed = d.speed; zone = d.zone; stage = 0;
+      wrap.style.display = 'block';
+      nextStage();
+    } else if (d.action === 'hide') {
+      hide();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' || e.code === 'KeyE' || e.code === 'Enter') {
+      e.preventDefault();
+      press();
+    }
+  });
+</script>
+</body>
+</html>
